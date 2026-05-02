@@ -1,0 +1,1 @@
+mongodb+srv://dharshu262008_db_user:1mrfGDnqOSZLI9fQ@cluster0.cibqv5s.mongodb.net/CareConnect?appName=Cluster0

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Donor Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .badge.pending   { background: #f39c12; }
+    .badge.accepted  { background: #27ae60; }
+    .badge.received  { background: #2980b9; }
+    .badge.cancelled { background: #e74c3c; }
+
+    .need-card {
+      background: #f4f6f8;
+      padding: 14px 18px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .need-card .left { flex: 1; }
+    .need-card .right { display: flex; gap: 8px; }
+
+    .btn-accept { background: linear-gradient(45deg,#27ae60,#1e8449); padding: 8px 14px; font-size:13px; }
+
+    /* Notification Section */
+    .notif-box {
+      background: #eafaf1;
+      border-left: 4px solid #27ae60;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 10px;
+      font-size: 14px;
+    }
+
+    .notif-box.cancelled {
+      background: #fdecea;
+      border-left-color: #e74c3c;
+    }
+
+    .notif-box.thankyou {
+      background: #eaf4fb;
+      border-left-color: #2980b9;
+    }
+
+    .logout-btn {
+      float: right;
+      background: linear-gradient(45deg,#e74c3c,#c0392b);
+      padding: 8px 16px;
+      font-size: 13px;
+    }
+
+    #notifSection { margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <button class="logout-btn" onclick="logout()">Logout</button>
+  <h1 id="welcome"></h1>
+
+  <!-- Notifications -->
+  <div id="notifSection">
+    <h3>🔔 Notifications</h3>
+    <div id="notifList" style="margin-top:10px;"></div>
+  </div>
+
+  <hr style="margin:20px 0;">
+
+  <!-- Needs -->
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+  <h3>📋 Orphanage Needs</h3>
+  <button onclick="window.location.href='history.html'" style="background:linear-gradient(45deg,#636e72,#2d3436); padding:8px 14px; font-size:13px;">📜 History</button>
+</div>
+  <ul id="needsList" style="list-style:none; padding:0; margin-top:10px;"></ul>
+
+</div>
+
+<script>
+const user = JSON.parse(localStorage.getItem("user"));
+if (!user) window.location.href = "CareConnect.html";
+document.getElementById("welcome").innerText = "Hello, " + user.name + " 👋";
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "CareConnect.html";
+}
+
+// ✅ Accept Need
+async function accept(id) {
+  const type = confirm("Click OK for Money donation, Cancel for Item donation");
+
+  await fetch(`http://localhost:5000/api/needs/accept/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ donorName: user.name })
+  });
+
+  if (type) {
+    alert("Redirecting to UPI payment... (integrate your UPI link here)");
+  } else {
+    const msg = prompt("Enter items you'll send:");
+    if (msg) alert("📦 Message to orphanage: " + msg);
+  }
+
+  loadNeeds();
+}
+
+// 📥 Load Needs + Notifications
+async function loadNeeds() {
+  try {
+    const res = await fetch("http://localhost:5000/api/needs");
+    const needs = await res.json();
+
+    // --- NOTIFICATIONS ---
+    const notifList = document.getElementById("notifList");
+    notifList.innerHTML = "";
+
+    // Cancelled needs (donor should know not to bring items)
+    const cancelled = needs.filter(n => n.status === "Cancelled");
+    cancelled.forEach(n => {
+      notifList.innerHTML += `
+        <div class="notif-box cancelled">
+          ❌ <strong>${n.orphanageName}</strong> cancelled their need: "${n.text}"
+        </div>
+      `;
+    });
+
+    // Received (Thank you) — only for needs this donor accepted
+    const received = needs.filter(n => n.status === "Received" && n.donorName === user.name);
+    received.forEach(n => {
+      notifList.innerHTML += `
+        <div class="notif-box thankyou">
+          🙏 <strong>${n.orphanageName}</strong> says: <em>"Thank you! Help received for: ${n.text}"</em>
+        </div>
+      `;
+    });
+
+    if (cancelled.length === 0 && received.length === 0) {
+      notifList.innerHTML = "<p style='color:#888;font-size:14px;'>No notifications yet.</p>";
+    }
+
+    // --- NEEDS LIST ---
+    const list = document.getElementById("needsList");
+    list.innerHTML = "";
+
+    // Show only Pending and needs accepted by THIS donor
+    const visible = needs.filter(n =>
+      n.status === "Pending" ||
+      (n.status === "Accepted" && n.donorName === user.name)
+    );
+
+    if (visible.length === 0) {
+      list.innerHTML = "<li style='color:#888;'>No active needs right now.</li>";
+      return;
+    }
+
+    visible.reverse().forEach(n => {
+      const badgeClass = n.status.toLowerCase();
+      list.innerHTML += `
+        <li class="need-card">
+          <div class="left">
+            <strong>${n.orphanageName}</strong>: ${n.text}<br>
+            <span class="badge ${badgeClass}">${n.status}</span>
+            ${n.donorName ? `<span style="margin-left:8px;font-size:13px;color:#555;">You accepted this ✅</span>` : ""}
+          </div>
+          <div class="right">
+            ${n.status === "Pending" ? `<button class="btn-accept" onclick="accept('${n._id}')">🤝 Accept</button>` : ""}
+          </div>
+        </li>
+      `;
+    });
+
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+loadNeeds();
+setInterval(loadNeeds, 10000); // auto-refresh every 10s
+</script>
+</body>
+</html>

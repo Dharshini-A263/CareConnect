@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>History - Care Connects</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .badge.pending   { background: #f39c12; }
+    .badge.accepted  { background: #27ae60; }
+    .badge.received  { background: #2980b9; }
+    .badge.cancelled { background: #e74c3c; }
+
+    .need-card {
+      background: #f4f6f8;
+      padding: 14px 18px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      border-left: 4px solid #ccc;
+    }
+
+    .need-card.received  { border-left-color: #2980b9; }
+    .need-card.cancelled { border-left-color: #e74c3c; }
+    .need-card.accepted  { border-left-color: #27ae60; }
+    .need-card.pending   { border-left-color: #f39c12; }
+
+    .need-card .left { flex: 1; }
+
+    .back-btn {
+      background: linear-gradient(45deg, #3498db, #9b59b6);
+      padding: 8px 16px;
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
+    .logout-btn {
+      float: right;
+      background: linear-gradient(45deg, #e74c3c, #c0392b);
+      padding: 8px 16px;
+      font-size: 13px;
+    }
+
+    .section-title {
+      margin: 25px 0 10px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #333;
+      border-bottom: 2px solid #eee;
+      padding-bottom: 6px;
+    }
+
+    .empty-msg {
+      color: #aaa;
+      font-size: 14px;
+      padding: 10px 0;
+    }
+
+    .stats-bar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      flex: 1;
+      min-width: 120px;
+      background: #f4f6f8;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+
+    .stat-box .stat-num {
+      font-size: 28px;
+      font-weight: 700;
+      color: #3498db;
+    }
+
+    .stat-box .stat-label {
+      font-size: 12px;
+      color: #888;
+      margin-top: 4px;
+    }
+
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 15px;
+    }
+
+    .filter-btn {
+      padding: 7px 14px;
+      font-size: 13px;
+      border-radius: 20px;
+      border: 2px solid #ddd;
+      background: #fff;
+      color: #555;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.2s;
+    }
+
+    .filter-btn:hover, .filter-btn.active {
+      border-color: #3498db;
+      color: #3498db;
+      transform: none;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <button class="logout-btn" onclick="logout()">Logout</button>
+  <button class="back-btn" onclick="goBack()">← Back to Dashboard</button>
+
+  <h1>📜 History</h1>
+  <p id="subTitle" style="text-align:center; color:#888; margin-bottom:20px;"></p>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar"></div>
+
+  <!-- Filter -->
+  <div class="filter-bar" id="filterBar"></div>
+
+  <!-- List -->
+  <ul id="historyList" style="list-style:none; padding:0; margin-top:10px;"></ul>
+
+</div>
+
+<script>
+const user = JSON.parse(localStorage.getItem("user"));
+if (!user) window.location.href = "CareConnect.html";
+
+document.getElementById("subTitle").innerText =
+  user.role === "orphanage"
+    ? "All your cancelled and received needs"
+    : "All needs you accepted and all cancelled needs";
+
+let allNeeds = [];
+let currentFilter = "All";
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "CareConnect.html";
+}
+
+function goBack() {
+  window.location.href = user.role === "orphanage" ? "orphanage.html" : "donor.html";
+}
+
+// Build stats
+function renderStats(needs) {
+  const received  = needs.filter(n => n.status === "Received").length;
+  const cancelled = needs.filter(n => n.status === "Cancelled").length;
+  const accepted  = needs.filter(n => n.status === "Accepted").length;
+  const total     = needs.length;
+
+  let html = `
+    <div class="stat-box">
+      <div class="stat-num">${total}</div>
+      <div class="stat-label">Total</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num" style="color:#2980b9">${received}</div>
+      <div class="stat-label">Received</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num" style="color:#e74c3c">${cancelled}</div>
+      <div class="stat-label">Cancelled</div>
+    </div>
+  `;
+
+  if (user.role === "donor") {
+    html += `
+      <div class="stat-box">
+        <div class="stat-num" style="color:#27ae60">${accepted}</div>
+        <div class="stat-label">Accepted</div>
+      </div>
+    `;
+  }
+
+  document.getElementById("statsBar").innerHTML = html;
+}
+
+// Build filter buttons
+function renderFilters(needs) {
+  const statuses = ["All", ...new Set(needs.map(n => n.status))];
+  const bar = document.getElementById("filterBar");
+  bar.innerHTML = "";
+
+  statuses.forEach(s => {
+    const btn = document.createElement("button");
+    btn.className = "filter-btn" + (s === currentFilter ? " active" : "");
+    btn.innerText = s;
+    btn.onclick = () => {
+      currentFilter = s;
+      renderFilters(needs);
+      renderList(needs);
+    };
+    bar.appendChild(btn);
+  });
+}
+
+// Render list
+function renderList(needs) {
+  const list = document.getElementById("historyList");
+  list.innerHTML = "";
+
+  const filtered = currentFilter === "All"
+    ? needs
+    : needs.filter(n => n.status === currentFilter);
+
+  if (filtered.length === 0) {
+    list.innerHTML = `<li class="empty-msg">No records found.</li>`;
+    return;
+  }
+
+  filtered.forEach(n => {
+    const statusClass = n.status.toLowerCase();
+    list.innerHTML += `
+      <li class="need-card ${statusClass}">
+        <div class="left">
+          <strong>${user.role === "donor" ? n.orphanageName + ": " : ""}${n.text}</strong><br>
+          <span class="badge ${statusClass}">${n.status}</span>
+          ${n.donorName && user.role === "orphanage"
+            ? `<span style="margin-left:8px;font-size:13px;color:#555;">by <strong>${n.donorName}</strong></span>`
+            : ""}
+          ${n.donorName && user.role === "donor" && n.status !== "Cancelled"
+            ? `<span style="margin-left:8px;font-size:13px;color:#27ae60;">✅ You donated this</span>`
+            : ""}
+          ${n.status === "Cancelled" && user.role === "donor"
+            ? `<span style="margin-left:8px;font-size:13px;color:#e74c3c;">Cancelled by orphanage</span>`
+            : ""}
+        </div>
+      </li>
+    `;
+  });
+}
+
+// Load all needs and filter by role
+async function loadHistory() {
+  try {
+    const res = await fetch("http://localhost:5000/api/needs");
+    const needs = await res.json();
+
+    let filtered = [];
+
+    if (user.role === "orphanage") {
+      // Orphanage: only their cancelled + received
+      filtered = needs.filter(n =>
+        n.orphanageName === user.name &&
+        (n.status === "Cancelled" || n.status === "Received")
+      );
+    } else {
+      // Donor: everything they accepted + all cancelled needs
+      filtered = needs.filter(n =>
+        n.donorName === user.name ||
+        n.status === "Cancelled"
+      );
+    }
+
+    // Most recent first
+    filtered.reverse();
+    allNeeds = filtered;
+
+    renderStats(filtered);
+    renderFilters(filtered);
+    renderList(filtered);
+
+  } catch (err) {
+    console.error(err);
+    document.getElementById("historyList").innerHTML =
+      "<li class='empty-msg'>Failed to load history. Is the server running?</li>";
+  }
+}
+
+loadHistory();
+</script>
+</body>
+</html>

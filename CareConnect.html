@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Care Connects</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Montserrat',sans-serif;}
+
+body{
+  background:linear-gradient(135deg,#74ebd5,#ACB6E5);
+  min-height:100vh;
+  padding:20px;
+}
+
+h1{
+  text-align:center;
+  color:#fff;
+  margin-bottom:20px;
+}
+
+.container{
+  max-width:800px;
+  margin:auto;
+  background:#fff;
+  padding:25px;
+  border-radius:15px;
+}
+
+button{
+  padding:12px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+  color:#fff;
+  background:linear-gradient(45deg,#3498db,#9b59b6);
+}
+
+input,select{
+  padding:12px;
+  margin:8px 0;
+  border-radius:8px;
+  border:1px solid #ccc;
+  width:100%;
+}
+
+.tab{display:none;}
+.tab.active{display:block;}
+
+.center{text-align:center;margin-top:30px;}
+</style>
+</head>
+
+<body>
+
+<h1>Care Connects</h1>
+
+<div class="container">
+
+<!-- Tabs -->
+<div>
+  <button onclick="showTab(0)">Login</button>
+  <button onclick="showTab(1)">Register</button>
+</div>
+
+<!-- LOGIN -->
+<div class="tab active" id="tab0">
+<h2>Login</h2>
+
+<form id="loginForm">
+<input type="email" id="loginEmail" placeholder="Email" required>
+<input type="password" id="loginPassword" placeholder="Password" required>
+<button type="submit">Login</button>
+</form>
+
+<p id="loginMsg"></p>
+</div>
+
+<!-- REGISTER -->
+<div class="tab" id="tab1">
+<h2>Register</h2>
+
+<form id="registerForm">
+<input type="text" id="name" placeholder="Name" required>
+<input type="email" id="email" placeholder="Email" required>
+<input type="password" id="password" placeholder="Password" required>
+
+<select id="role">
+<option value="donor">Donor</option>
+<option value="orphanage">Orphanage</option>
+</select>
+
+<button type="submit">Register</button>
+</form>
+
+<p id="registerMsg"></p>
+</div>
+
+</div>
+
+<script>
+
+function showTab(i){
+  document.querySelectorAll('.tab').forEach((t,index)=>{
+    t.classList.toggle('active', index===i);
+  });
+}
+
+/* REGISTER */
+document.getElementById("registerForm").onsubmit = async function(e){
+  e.preventDefault();
+
+  const name = document.getElementById("name").value;
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  const role = document.getElementById("role").value;
+
+  const res = await fetch("http://localhost:5000/api/auth/register",{
+    method:"POST",
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name,email,password,role})
+  });
+
+  const data = await res.json();
+
+  if(res.ok){
+    alert("User registered successfully 🎉");
+
+    localStorage.setItem("user", JSON.stringify({name,email,role}));
+
+    if(role==="donor"){
+      window.location.href="donor.html";
+    }else{
+      window.location.href="orphanage.html";
+    }
+
+  }else{
+    document.getElementById("registerMsg").innerText = data.error;
+  }
+};
+
+
+/* LOGIN */
+document.getElementById("loginForm").onsubmit = async function(e){
+  e.preventDefault();
+
+  const email = document.getElementById("loginEmail").value;
+  const password = document.getElementById("loginPassword").value;
+
+  const res = await fetch("http://localhost:5000/api/auth/login",{
+    method:"POST",
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({email,password})
+  });
+
+  const data = await res.json();
+
+  if(res.ok){
+    alert("Login successful ✅");
+
+    localStorage.setItem("user", JSON.stringify(data.user));
+
+    if(data.user.role==="donor"){
+      window.location.href="donor.html";
+    }else{
+      window.location.href="orphanage.html";
+    }
+
+  }else{
+    document.getElementById("loginMsg").innerText = data.error;
+  }
+};
+
+</script>
+</body>
+</html>

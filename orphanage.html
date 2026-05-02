@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Orphanage Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .badge.pending   { background: #f39c12; }
+    .badge.accepted  { background: #27ae60; }
+    .badge.received  { background: #2980b9; }
+    .badge.cancelled { background: #e74c3c; }
+
+    .need-card {
+      background: #f4f6f8;
+      padding: 14px 18px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .need-card .left { flex: 1; }
+    .need-card .right { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .btn-cancel  { background: linear-gradient(45deg,#e74c3c,#c0392b); padding: 8px 14px; font-size:13px; }
+    .btn-received{ background: linear-gradient(45deg,#27ae60,#1e8449); padding: 8px 14px; font-size:13px; }
+
+    #notifBanner {
+      display: none;
+      background: #27ae60;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      margin-bottom: 15px;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .logout-btn {
+      float: right;
+      background: linear-gradient(45deg,#e74c3c,#c0392b);
+      padding: 8px 16px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <button class="logout-btn" onclick="logout()">Logout</button>
+  <h1 id="welcome"></h1>
+
+  <div id="notifBanner"></div>
+
+ <div class="center" style="display:flex; gap:10px; justify-content:center;">
+  <button onclick="showForm()">➕ Post a Need</button>
+  <button onclick="window.location.href='history.html'" style="background:linear-gradient(45deg,#636e72,#2d3436);">📜 View History</button>
+</div>
+
+
+  <div id="needForm" style="display:none; margin-top:15px;">
+    <input type="text" id="needText" placeholder="Describe the need (e.g. 10 blankets)">
+    <button onclick="addNeed()">Submit</button>
+  </div>
+
+  <h3 style="margin-top:25px;">📋 My Posted Needs</h3>
+  <ul id="needsList" style="list-style:none; padding:0; margin-top:10px;"></ul>
+
+</div>
+
+<script>
+const user = JSON.parse(localStorage.getItem("user"));
+if (!user) window.location.href = "CareConnect.html";
+document.getElementById("welcome").innerText = "Hello, " + user.name + " 👋";
+
+function logout() {
+  localStorage.clear();
+  window.location.href = "CareConnect.html";
+}
+
+function showForm() {
+  const f = document.getElementById("needForm");
+  f.style.display = f.style.display === "none" ? "block" : "none";
+}
+
+// ➕ Add Need
+async function addNeed() {
+  const text = document.getElementById("needText").value.trim();
+  if (!text) { alert("Please enter a need!"); return; }
+
+  await fetch("http://localhost:5000/api/needs/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orphanageName: user.name, text })
+  });
+
+  document.getElementById("needText").value = "";
+  document.getElementById("needForm").style.display = "none";
+  loadNeeds();
+}
+
+// ❌ Cancel Need
+async function cancelNeed(id) {
+  if (!confirm("Cancel this need?")) return;
+
+  await fetch(`http://localhost:5000/api/needs/cancel/${id}`, {
+    method: "PUT"
+  });
+
+  showBanner("Need cancelled successfully.");
+  loadNeeds();
+}
+
+// 🎉 Mark Received
+async function markReceived(id) {
+  await fetch(`http://localhost:5000/api/needs/received/${id}`, {
+    method: "PUT"
+  });
+
+  showBanner("🎉 Thank you sent to donor! Help received.");
+  loadNeeds();
+}
+
+function showBanner(msg) {
+  const b = document.getElementById("notifBanner");
+  b.innerText = msg;
+  b.style.display = "block";
+  setTimeout(() => b.style.display = "none", 4000);
+}
+
+// 📥 Load Needs
+async function loadNeeds() {
+  try {
+    const res = await fetch("http://localhost:5000/api/needs");
+    const needs = await res.json();
+    const list = document.getElementById("needsList");
+    list.innerHTML = "";
+
+    const myNeeds = needs.filter(n =>
+      n.orphanageName === user.name && n.status !== "Cancelled" // ← ADD THIS
+    );
+
+    if (myNeeds.length === 0) {
+      list.innerHTML = "<li style='color:#888;'>No needs posted yet.</li>";
+      return;
+    }
+
+    myNeeds.reverse().forEach(n => {
+      const badgeClass = n.status.toLowerCase();
+      list.innerHTML += `
+        <li class="need-card">
+          <div class="left">
+            <strong>${n.text}</strong><br>
+            <span class="badge ${badgeClass}">${n.status}</span>
+            ${n.donorName ? `<span style="margin-left:8px;font-size:13px;color:#555;">Accepted by: <strong>${n.donorName}</strong></span>` : ""}
+          </div>
+          <div class="right">
+            ${n.status === "Pending" ? `<button class="btn-cancel" onclick="cancelNeed('${n._id}')">❌ Cancel</button>` : ""}
+            ${n.status === "Accepted" ? `<button class="btn-received" onclick="markReceived('${n._id}')">✅ Mark Received</button>` : ""}
+          </div>
+        </li>
+      `;
+    });
+
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+loadNeeds();
+setInterval(loadNeeds, 10000); // auto-refresh every 10s
+</script>
+</body>
+</html>
